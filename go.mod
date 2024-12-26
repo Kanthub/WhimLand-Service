@@ -5,7 +5,7 @@ go 1.21
 //replace github.com/ProjectsTask/EasySwapBase => ../EasySwapBase
 
 require (
-	github.com/ProjectsTask/EasySwapBase 5479d2c602f17d5d2b392177c8635612f17fa912
+	github.com/ProjectsTask/EasySwapBase v0.0.0-20241223121943-2904ff737482
 	github.com/anyswap/CrossChain-Bridge v0.3.9
 	github.com/ethereum/go-ethereum v1.12.0
 	github.com/gin-contrib/cors v1.3.1
