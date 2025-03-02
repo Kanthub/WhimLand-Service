@@ -33,26 +33,26 @@ func GetBids(ctx context.Context, svcCtx *svc.ServerCtx, chain string, collectio
 	}, nil
 }
 
+// GetItems 获取NFT Item列表信息：Item基本信息、订单信息、图片信息、用户持有数量、最近成交价格、最高出价信息
 func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter types.CollectionItemFilterParams, collectionAddr string) (*types.NFTListingInfoResp, error) {
+	// 1. 查询基础Item信息和订单信息
 	items, count, err := svcCtx.Dao.QueryCollectionItemOrder(ctx, chain, filter, collectionAddr)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed on get item info")
 	}
 
-	//var orderIDs []string
+	// 2. 提取需要查询的ItemID和所有者地址
 	var ItemIds []string
 	var ItemOwners []string
 	var itemPrice []types.ItemPriceInfo
 	for _, item := range items {
-		//if item.OrderID != "" {
-		//	orderIDs = append(orderIDs, item.OrderID)
-		//}
 		if item.TokenId != "" {
 			ItemIds = append(ItemIds, item.TokenId)
 		}
 		if item.Owner != "" {
 			ItemOwners = append(ItemOwners, item.Owner)
 		}
+		// 记录已上架Item的价格信息
 		if item.Listing {
 			itemPrice = append(itemPrice, types.ItemPriceInfo{
 				CollectionAddress: item.CollectionAddress,
@@ -64,11 +64,12 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 		}
 	}
 
+	// 3. 并发查询各类扩展信息
 	var queryErr error
 	var wg sync.WaitGroup
 
+	// 3.1 查询订单详情
 	ordersInfo := make(map[string]multi.Order)
-
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -78,13 +79,13 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 				queryErr = errors.Wrap(err, "failed on get orders time info")
 				return
 			}
-
 			for _, order := range orders {
 				ordersInfo[strings.ToLower(order.CollectionAddress+order.TokenId)] = order
 			}
 		}
 	}()
 
+	// 3.2 查询Item图片信息
 	ItemsExternal := make(map[string]multi.ItemExternal)
 	wg.Add(1)
 	go func() {
@@ -95,14 +96,13 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 				queryErr = errors.Wrap(err, "failed on get items image info")
 				return
 			}
-
 			for _, item := range items {
 				ItemsExternal[strings.ToLower(item.TokenId)] = item
 			}
 		}
-
 	}()
 
+	// 3.3 查询用户持有数量
 	userItemCount := make(map[string]int64)
 	wg.Add(1)
 	go func() {
@@ -113,13 +113,13 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 				queryErr = errors.Wrap(err, "failed on get items image info")
 				return
 			}
-
 			for _, v := range itemCount {
 				userItemCount[strings.ToLower(v.Owner)] = v.Counts
 			}
 		}
 	}()
 
+	// 3.4 查询最近成交价格
 	lastSales := make(map[string]decimal.Decimal)
 	wg.Add(1)
 	go func() {
@@ -130,13 +130,13 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 				queryErr = errors.Wrap(err, "failed on get items last sale info")
 				return
 			}
-
 			for _, v := range lastSale {
 				lastSales[strings.ToLower(v.TokenId)] = v.Price
 			}
 		}
 	}()
 
+	// 3.5 查询Item级别最高出价
 	bestBids := make(map[string]multi.Order)
 	wg.Add(1)
 	go func() {
@@ -147,7 +147,6 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 				queryErr = errors.Wrap(err, "failed on get items last sale info")
 				return
 			}
-
 			for _, bid := range bids {
 				order, ok := bestBids[strings.ToLower(bid.TokenId)]
 				if !ok {
@@ -161,6 +160,7 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 		}
 	}()
 
+	// 3.6 查询集合级别最高出价
 	var collectionBestBid multi.Order
 	wg.Add(1)
 	go func() {
@@ -172,18 +172,22 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 		}
 	}()
 
+	// 4. 等待所有查询完成
 	wg.Wait()
 	if queryErr != nil {
 		return nil, errors.Wrap(queryErr, "failed on get items info")
 	}
 
+	// 5. 整合所有信息
 	var respItems []*types.NFTListingInfo
 	for _, item := range items {
+		// 设置Item名称
 		nameStr := item.Name
 		if nameStr == "" {
 			nameStr = fmt.Sprintf("#%s", item.TokenId)
 		}
 
+		// 构建返回结构
 		respItem := &types.NFTListingInfo{
 			Name:              nameStr,
 			CollectionAddress: item.CollectionAddress,
@@ -202,6 +206,7 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 			BidUnfilled:       collectionBestBid.QuantityRemaining,
 		}
 
+		// 添加订单信息
 		listOrder, ok := ordersInfo[strings.ToLower(item.CollectionAddress+item.TokenId)]
 		if ok {
 			respItem.ListTime = listOrder.EventTime
@@ -210,6 +215,7 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 			respItem.ListSalt = listOrder.Salt
 		}
 
+		// 添加最高出价信息
 		bidOrder, ok := bestBids[strings.ToLower(item.TokenId)]
 		if ok {
 			if bidOrder.Price.GreaterThan(collectionBestBid.Price) {
@@ -225,28 +231,31 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 			}
 		}
 
+		// 添加图片和视频信息
 		itemExternal, ok := ItemsExternal[strings.ToLower(item.TokenId)]
 		if ok {
 			if itemExternal.IsUploadedOss {
-				respItem.ImageURI = itemExternal.OssUri // svcCtx.ImageMgr.GetSmallSizeImageUrl(itemExternal.OssUri)
+				respItem.ImageURI = itemExternal.OssUri
 			} else {
-				respItem.ImageURI = itemExternal.ImageUri // svcCtx.ImageMgr.GetSmallSizeImageUrl(itemExternal.ImageUri)
+				respItem.ImageURI = itemExternal.ImageUri
 			}
 			if len(itemExternal.VideoUri) > 0 {
 				respItem.VideoType = itemExternal.VideoType
 				if itemExternal.IsVideoUploaded {
-					respItem.VideoURI = itemExternal.VideoOssUri // svcCtx.ImageMgr.GetFileUrl(itemExternal.VideoOssUri)
+					respItem.VideoURI = itemExternal.VideoOssUri
 				} else {
-					respItem.VideoURI = itemExternal.VideoUri // svcCtx.ImageMgr.GetFileUrl(itemExternal.VideoUri)
+					respItem.VideoURI = itemExternal.VideoUri
 				}
 			}
 		}
 
+		// 添加用户持有数量
 		count, ok := userItemCount[strings.ToLower(item.Owner)]
 		if ok {
 			respItem.OwnerOwnedAmount = count
 		}
 
+		// 添加最近成交价格
 		price, ok := lastSales[strings.ToLower(item.TokenId)]
 		if ok {
 			respItem.LastSellPrice = price
@@ -261,10 +270,13 @@ func GetItems(ctx context.Context, svcCtx *svc.ServerCtx, chain string, filter t
 	}, nil
 }
 
+// GetItem 获取单个NFT的详细信息
 func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID int, collectionAddr, tokenID string) (*types.ItemDetailInfoResp, error) {
 	var queryErr error
 	var wg sync.WaitGroup
-	var itemListInfo *dao.CollectionItem
+
+	// 并发查询以下信息:
+	// 1. 查询collection信息
 	var collection *multi.Collection
 	wg.Add(1)
 	go func() {
@@ -275,6 +287,7 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 		}
 	}()
 
+	// 2. 查询item基本信息
 	var item *multi.Item
 	wg.Add(1)
 	go func() {
@@ -285,6 +298,8 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 		}
 	}()
 
+	// 3. 查询item挂单信息
+	var itemListInfo *dao.CollectionItem
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -293,6 +308,8 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 			return
 		}
 	}()
+
+	// 4. 查询item图片和视频信息
 	ItemExternals := make(map[string]multi.ItemExternal)
 	wg.Add(1)
 	go func() {
@@ -308,6 +325,7 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 		}
 	}()
 
+	// 5. 查询最近成交价格
 	lastSales := make(map[string]decimal.Decimal)
 	wg.Add(1)
 	go func() {
@@ -323,6 +341,7 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 		}
 	}()
 
+	// 6. 查询最高出价信息
 	bestBids := make(map[string]multi.Order)
 	wg.Add(1)
 	go func() {
@@ -345,6 +364,7 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 		}
 	}()
 
+	// 7. 查询collection最高出价信息
 	var collectionBestBid multi.Order
 	wg.Add(1)
 	go func() {
@@ -357,18 +377,23 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 		collectionBestBid = bid
 	}()
 
+	// 等待所有查询完成
 	wg.Wait()
 	if queryErr != nil {
 		return nil, errors.Wrap(queryErr, "failed on get items info")
 	}
 
+	// 组装返回数据
 	var itemDetail types.ItemDetailInfo
 	itemDetail.ChainID = chainID
+
+	// 设置item基本信息
 	if item != nil {
 		itemDetail.Name = item.Name
 		itemDetail.CollectionAddress = item.CollectionAddress
 		itemDetail.TokenID = item.TokenId
 		itemDetail.OwnerAddress = item.Owner
+		// 设置collection级别的最高出价信息
 		itemDetail.BidOrderID = collectionBestBid.OrderID
 		itemDetail.BidExpireTime = collectionBestBid.ExpireTime
 		itemDetail.BidPrice = collectionBestBid.Price
@@ -380,6 +405,7 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 		itemDetail.BidUnfilled = collectionBestBid.QuantityRemaining
 	}
 
+	// 如果item级别的最高出价大于collection级别的最高出价,则使用item级别的出价信息
 	bidOrder, ok := bestBids[strings.ToLower(item.TokenId)]
 	if ok {
 		if bidOrder.Price.GreaterThan(collectionBestBid.Price) {
@@ -395,6 +421,7 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 		}
 	}
 
+	// 设置挂单信息
 	if itemListInfo != nil {
 		itemDetail.ListPrice = itemListInfo.ListPrice
 		itemDetail.MarketplaceID = itemListInfo.MarketID
@@ -405,6 +432,7 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 		itemDetail.ListMaker = itemListInfo.ListMaker
 	}
 
+	// 设置collection信息
 	if collection != nil {
 		itemDetail.CollectionName = collection.Name
 		itemDetail.FloorPrice = collection.FloorPrice
@@ -413,23 +441,26 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 			itemDetail.Name = fmt.Sprintf("%s #%s", collection.Name, tokenID)
 		}
 	}
+
+	// 设置最近成交价格
 	price, ok := lastSales[strings.ToLower(tokenID)]
 	if ok {
 		itemDetail.LastSellPrice = price
 	}
 
+	// 设置图片和视频信息
 	itemExternal, ok := ItemExternals[strings.ToLower(tokenID)]
 	if ok {
-		itemDetail.ImageURI = itemExternal.ImageUri // svcCtx.ImageMgr.GetFileUrl(itemExternal.ImageUri)
+		itemDetail.ImageURI = itemExternal.ImageUri
 		if itemExternal.IsUploadedOss {
-			itemDetail.ImageURI = itemExternal.OssUri // svcCtx.ImageMgr.GetFileUrl(itemExternal.OssUri)
+			itemDetail.ImageURI = itemExternal.OssUri
 		}
 		if len(itemExternal.VideoUri) > 0 {
 			itemDetail.VideoType = itemExternal.VideoType
 			if itemExternal.IsVideoUploaded {
-				itemDetail.VideoURI = itemExternal.VideoOssUri // svcCtx.ImageMgr.GetFileUrl(itemExternal.VideoOssUri)
+				itemDetail.VideoURI = itemExternal.VideoOssUri
 			} else {
-				itemDetail.VideoURI = itemExternal.VideoUri // svcCtx.ImageMgr.GetFileUrl(itemExternal.VideoUri)
+				itemDetail.VideoURI = itemExternal.VideoUri
 			}
 		}
 	}
@@ -439,39 +470,48 @@ func GetItem(ctx context.Context, svcCtx *svc.ServerCtx, chain string, chainID i
 	}, nil
 }
 
+// GetItemTopTraitPrice 获取指定 token ids的Trait的最高价格信息
 func GetItemTopTraitPrice(ctx context.Context, svcCtx *svc.ServerCtx, chain, collectionAddr string, tokenIDs []string) (*types.ItemTopTraitResp, error) {
+	// 1. 查询Trait对应的最低挂单价格
 	traitsPrice, err := svcCtx.Dao.QueryTraitsPrice(ctx, chain, collectionAddr, tokenIDs)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed on calc top trait")
 	}
 
+	// 2. 空结果处理
 	if len(traitsPrice) == 0 {
 		return &types.ItemTopTraitResp{
 			Result: []types.TraitPrice{},
 		}, nil
 	}
 
+	// 3. 构建 Trait -> 最低挂单价格映射
 	traitsPrices := make(map[string]decimal.Decimal)
 	for _, traitPrice := range traitsPrice {
 		traitsPrices[strings.ToLower(fmt.Sprintf("%s:%s", traitPrice.Trait, traitPrice.TraitValue))] = traitPrice.Price
 	}
+
+	// 4. 查询指定 token ids的 所有Trait
 	traits, err := svcCtx.Dao.QueryItemsTraits(ctx, chain, collectionAddr, tokenIDs)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed on query items trait")
 	}
 
+	// 5. 计算指定 token ids的 最高价值 Trait
 	topTraits := make(map[string]types.TraitPrice)
 	for _, trait := range traits {
 		key := strings.ToLower(fmt.Sprintf("%s:%s", trait.Trait, trait.TraitValue))
 		price, ok := traitsPrices[key]
 		if ok {
 			topPrice, ok := topTraits[trait.TokenId]
+			// 如果已有最高价且当前价格不高于最高价,跳过
 			if ok {
 				if price.LessThanOrEqual(topPrice.Price) {
 					continue
 				}
 			}
 
+			// 更新最高价值 Trait
 			topTraits[trait.TokenId] = types.TraitPrice{
 				CollectionAddress: collectionAddr,
 				TokenID:           trait.TokenId,
@@ -482,6 +522,7 @@ func GetItemTopTraitPrice(ctx context.Context, svcCtx *svc.ServerCtx, chain, col
 		}
 	}
 
+	// 6. 整理返回结果
 	var results []types.TraitPrice
 	for _, topTrait := range topTraits {
 		results = append(results, topTrait)
@@ -522,23 +563,28 @@ func GetHistorySalesPrice(ctx context.Context, svcCtx *svc.ServerCtx, chain, col
 	return res, nil
 }
 
+// GetItemOwner 获取NFT Item的所有者信息
 func GetItemOwner(ctx context.Context, svcCtx *svc.ServerCtx, chainID int64, chain, collectionAddr, tokenID string) (*types.ItemOwner, error) {
+	// 从链上获取NFT所有者地址
 	address, err := svcCtx.NodeSrvs[chainID].FetchNftOwner(collectionAddr, tokenID)
 	if err != nil {
 		xzap.WithContext(ctx).Error("failed on fetch nft owner onchain", zap.Error(err))
 		return nil, errcode.ErrUnexpected
 	}
 
+	// 将地址转换为校验和格式
 	owner, err := eip.ToCheckSumAddress(address.String())
 	if err != nil {
 		xzap.WithContext(ctx).Error("invalid address", zap.Error(err), zap.String("address", address.String()))
 		return nil, errcode.ErrUnexpected
 	}
 
+	// 更新数据库中的所有者信息
 	if err := svcCtx.Dao.UpdateItemOwner(ctx, chain, collectionAddr, tokenID, owner); err != nil {
 		xzap.WithContext(ctx).Error("failed on update item owner", zap.Error(err), zap.String("address", address.String()))
 	}
 
+	// 返回NFT所有者信息
 	return &types.ItemOwner{
 		CollectionAddress: collectionAddr,
 		TokenID:           tokenID,
@@ -546,6 +592,15 @@ func GetItemOwner(ctx context.Context, svcCtx *svc.ServerCtx, chainID int64, cha
 	}, nil
 }
 
+// GetItemTraits 获取NFT的 Trait信息
+// 主要功能:
+// 1. 并发查询三个信息:
+//   - NFT的 Trait信息
+//   - 集合中每个 Trait的数量统计
+//   - 集合基本信息
+//
+// 2. 计算每个 Trait的百分比
+// 3. 组装返回数据
 func GetItemTraits(ctx context.Context, svcCtx *svc.ServerCtx, chain, collectionAddr, tokenID string) ([]types.TraitInfo, error) {
 	var traitInfos []types.TraitInfo
 	var itemTraits []multi.ItemTrait
@@ -553,53 +608,77 @@ func GetItemTraits(ctx context.Context, svcCtx *svc.ServerCtx, chain, collection
 	var traitCounts []types.TraitCount
 	var queryErr error
 	var wg sync.WaitGroup
+
+	// 并发查询NFT Trait信息
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		itemTraits, queryErr = svcCtx.Dao.QueryItemTraits(ctx, chain, collectionAddr, tokenID)
+		itemTraits, queryErr = svcCtx.Dao.QueryItemTraits(
+			ctx,
+			chain,
+			collectionAddr,
+			tokenID,
+		)
 		if queryErr != nil {
 			return
 		}
 	}()
 
+	// 并发查询集合 Trait统计
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		traitCounts, queryErr = svcCtx.Dao.QueryCollectionTraits(ctx, chain, collectionAddr)
+		traitCounts, queryErr = svcCtx.Dao.QueryCollectionTraits(
+			ctx,
+			chain,
+			collectionAddr,
+		)
 		if queryErr != nil {
 			return
 		}
 	}()
 
+	// 并发查询集合信息
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		collection, queryErr = svcCtx.Dao.QueryCollectionInfo(ctx, chain, collectionAddr)
+		collection, queryErr = svcCtx.Dao.QueryCollectionInfo(
+			ctx,
+			chain,
+			collectionAddr,
+		)
 		if queryErr != nil {
 			return
 		}
 	}()
 
+	// 等待所有查询完成
 	wg.Wait()
 	if queryErr != nil {
 		return nil, queryErr
 	}
 
+	// 如果NFT没有 Trait信息,返回空数组
 	if len(itemTraits) == 0 {
 		return traitInfos, nil
 	}
 
+	// 构建 Trait数量映射
 	traitCountMap := make(map[string]int64)
 	for _, trait := range traitCounts {
 		traitCountMap[fmt.Sprintf("%s-%s", trait.Trait, trait.TraitValue)] = trait.Count
 	}
 
+	// 计算每个 Trait的百分比并组装返回数据
 	for _, trait := range itemTraits {
 		key := fmt.Sprintf("%s-%s", trait.Trait, trait.TraitValue)
 		if count, ok := traitCountMap[key]; ok {
 			traitPercent := 0.0
 			if collection.ItemAmount != 0 {
-				traitPercent = decimal.NewFromInt(count).DivRound(decimal.NewFromInt(collection.ItemAmount), 4).Mul(decimal.NewFromInt(100)).InexactFloat64()
+				traitPercent = decimal.NewFromInt(count).
+					DivRound(decimal.NewFromInt(collection.ItemAmount), 4).
+					Mul(decimal.NewFromInt(100)).
+					InexactFloat64()
 			}
 			traitInfos = append(traitInfos, types.TraitInfo{
 				Trait:        trait.Trait,
@@ -613,37 +692,46 @@ func GetItemTraits(ctx context.Context, svcCtx *svc.ServerCtx, chain, collection
 	return traitInfos, nil
 }
 
+// GetCollectionDetail 获取NFT集合的详细信息：基本信息、24小时交易信息、上架数量、地板价、卖单价格、总交易量
 func GetCollectionDetail(ctx context.Context, svcCtx *svc.ServerCtx, chain string, collectionAddr string) (*types.CollectionDetailResp, error) {
+	// 查询集合基本信息
 	collection, err := svcCtx.Dao.QueryCollectionInfo(ctx, chain, collectionAddr)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed on get collection info")
 	}
 
-	tradeInfos, err := svcCtx.Dao.QueryCollectionTradeInfo(svcCtx.C.ProjectCfg.Name, chain, "1d")
+	// 获取集合24小时交易信息
+	tradeInfos, err := svcCtx.Dao.GetTradeInfoByCollection(chain, collectionAddr, "1d")
 	if err != nil {
 		xzap.WithContext(ctx).Error("failed on get collection trade info", zap.Error(err))
 		//return nil, errcode.NewCustomErr("cache error")
 	}
+
+	// 查询上架数量
 	listed, err := svcCtx.Dao.QueryListedAmount(ctx, chain, collectionAddr)
 	if err != nil {
 		xzap.WithContext(ctx).Error("failed on get listed count", zap.Error(err))
 		//return nil, errcode.NewCustomErr("cache error")
 	} else {
+		// 缓存上架数量
 		if err := svcCtx.Dao.CacheCollectionsListed(ctx, chain, collectionAddr, int(listed)); err != nil {
 			xzap.WithContext(ctx).Error("failed on cache collection listed", zap.Error(err))
 		}
 	}
 
+	// 查询地板价
 	floorPrice, err := svcCtx.Dao.QueryFloorPrice(ctx, chain, collectionAddr)
 	if err != nil {
 		xzap.WithContext(ctx).Error("failed on get floor price", zap.Error(err))
 	}
 
+	// 查询卖单价格
 	collectionSell, err := svcCtx.Dao.QueryCollectionSellPrice(ctx, chain, collectionAddr)
 	if err != nil {
 		xzap.WithContext(ctx).Error("failed on get floor price", zap.Error(err))
 	}
 
+	// 如果地板价发生变化,更新价格事件
 	if !floorPrice.Equal(collection.FloorPrice) {
 		if err := ordermanager.AddUpdatePriceEvent(svcCtx.KvStore, &ordermanager.TradeEvent{
 			EventType:      ordermanager.UpdateCollection,
@@ -654,23 +742,24 @@ func GetCollectionDetail(ctx context.Context, svcCtx *svc.ServerCtx, chain strin
 		}
 	}
 
+	// 获取24小时交易量和销售数量
 	var volume24h decimal.Decimal
 	var sold int64
-	for _, tradeInfo := range tradeInfos {
-		if strings.ToLower(tradeInfo.ContractAddress) == strings.ToLower(collectionAddr) {
-			volume24h = tradeInfo.Volume
-			sold = tradeInfo.ItemCount
-		}
+	if tradeInfos != nil {
+		volume24h = tradeInfos.Volume
+		sold = tradeInfos.ItemCount
 	}
 
+	// 查询总交易量
 	var allVol decimal.Decimal
-	collectionVol, err := svcCtx.Dao.QueryCollectionAllVolume(svcCtx.C.ProjectCfg.Name, chain, collectionAddr)
+	collectionVol, err := svcCtx.Dao.GetCollectionVolume(chain, collectionAddr)
 	if err != nil {
 		xzap.WithContext(ctx).Error("failed on query collection all volume", zap.Error(err))
 	} else {
-		allVol = collectionVol.Volume
+		allVol = collectionVol
 	}
 
+	// 构建返回结果
 	detail := types.CollectionDetail{
 		ImageUri:    collection.ImageUri, // svcCtx.ImageMgr.GetFileUrl(collection.ImageUri),
 		Name:        collection.Name,

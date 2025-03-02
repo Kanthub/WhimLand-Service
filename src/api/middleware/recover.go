@@ -8,9 +8,6 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"runtime"
-	"strings"
-
-	"github.com/go-stack/stack"
 
 	"github.com/ProjectsTask/EasySwapBase/errcode"
 	"github.com/ProjectsTask/EasySwapBase/logger/xzap"
@@ -39,22 +36,6 @@ func RecoverMiddleware() gin.HandlerFunc {
 	}
 }
 
-// getStacks 获取调用堆栈信息
-func getStacks() string {
-	cs := stack.Trace().TrimBelow(stack.Caller(2)).TrimRuntime()
-	var b strings.Builder
-
-	for _, c := range cs {
-		s := fmt.Sprintf("%+n\n\t%+v", c, c)
-		if !strings.Contains(s, "net/http") && !strings.Contains(s, "gin-gonic/gin") && !strings.Contains(s, "go-playground/validator") {
-			b.WriteString(s)
-			b.WriteString("\n")
-		}
-	}
-
-	return strings.TrimSpace(b.String())
-}
-
 // dumpRequest 格式化请求样式
 func dumpRequest(req *http.Request) string {
 	var dup io.ReadCloser
@@ -68,7 +49,7 @@ func dumpRequest(req *http.Request) string {
 		reqURI = req.URL.RequestURI()
 	}
 
-	_, _ = fmt.Fprintf(&b, "%s %s HTTP/%d.%d\n", req.Method, reqURI)
+	_, _ = fmt.Fprintf(&b, "%s %s HTTP/%d.%d\n", req.Method, reqURI, req.ProtoMajor, req.ProtoMinor)
 	chunked := len(req.TransferEncoding) > 0 && req.TransferEncoding[0] == "chunked"
 	if req.Body != nil {
 		var n int64

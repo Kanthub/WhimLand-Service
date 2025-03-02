@@ -9,6 +9,7 @@ import (
 	"github.com/ProjectsTask/EasySwapBackend/src/types/v1"
 )
 
+// QueryItemTraits 查询单个NFT Item的 Trait信息
 func (d *Dao) QueryItemTraits(ctx context.Context, chain string, collectionAddr string, tokenID string) ([]multi.ItemTrait, error) {
 	var itemTraits []multi.ItemTrait
 	if err := d.DB.WithContext(ctx).Table(multi.ItemTraitTableName(chain)).
@@ -21,6 +22,7 @@ func (d *Dao) QueryItemTraits(ctx context.Context, chain string, collectionAddr 
 	return itemTraits, nil
 }
 
+// QueryItemsTraits 查询多个NFT Item的 Trait信息
 func (d *Dao) QueryItemsTraits(ctx context.Context, chain string, collectionAddr string, tokenIds []string) ([]multi.ItemTrait, error) {
 	var itemsTraits []multi.ItemTrait
 	if err := d.DB.WithContext(ctx).Table(multi.ItemTraitTableName(chain)).
@@ -33,6 +35,7 @@ func (d *Dao) QueryItemsTraits(ctx context.Context, chain string, collectionAddr
 	return itemsTraits, nil
 }
 
+// QueryCollectionTraits 查询NFT合集的 Trait信息统计
 func (d *Dao) QueryCollectionTraits(ctx context.Context, chain string, collectionAddr string) ([]types.TraitCount, error) {
 	var traitCounts []types.TraitCount
 	if err := d.DB.WithContext(ctx).Table(multi.ItemTraitTableName(chain)).

@@ -87,7 +87,6 @@ type PortfolioItemInfo struct {
 	MarketplaceID int             `json:"marketplace_id"`
 	Name          string          `json:"name"`
 	FloorPrice    decimal.Decimal `json:"floor_price"`
-	RarityRank    int64           `json:"rarity_rank"`
 
 	ListOrderID    string          `json:"list_order_id"`
 	ListTime       int64           `json:"list_time"`

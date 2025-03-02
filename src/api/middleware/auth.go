@@ -15,13 +15,24 @@ import (
 	"github.com/ProjectsTask/EasySwapBase/xhttp"
 )
 
-const CR_LOGIN_MSG_KEY string = "cache:orderbookdex:login:msg"
-const CR_LOGIN_KEY string = "cache:orderbookdex:login:address:data"
-const CR_LOGIN_SALT string = "gf_login_salt&$%"
+const CR_LOGIN_MSG_KEY string = "cache:es:login:msg"
+const CR_LOGIN_KEY string = "cache:es:login:address:data"
+const CR_LOGIN_SALT string = "es_login_salt&$%"
 
 // 设置路由cookie
+// AuthMiddleWare 是一个认证中间件函数,用于验证请求中的会话令牌
+// 主要功能包括:
+// 1. 从请求头获取session_id,如果为空则跳过验证
+// 2. 支持多个session_id,用逗号分隔
+// 3. 对每个session_id进行以下验证:
+// 4. 如果验证失败则返回相应错误:
+//   - 令牌格式错误返回ErrTokenVerify
+//   - 令牌过期返回ErrTokenExpire
+//
+// 5. 验证通过则继续处理请求
 func AuthMiddleWare(ctx *xkv.Store) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// cache:es:login:address:data:<用户地址>
 		values := c.Request.Header.Get("session_id")
 		if values == "" {
 			c.Next()

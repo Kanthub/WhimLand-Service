@@ -76,16 +76,10 @@ type NFTListingInfo struct {
 	BidSize       int64           `json:"bid_size"`
 	BidUnfilled   int64           `json:"bid_unfilled"`
 
-	MarketID        int  `json:"market_id"`
-	IsOpenseaBanned bool `json:"is_opensea_banned"`
+	MarketID int `json:"market_id"`
 
 	LastSellPrice    decimal.Decimal `json:"last_sell_price"`
 	OwnerOwnedAmount int64           `json:"owner_owned_amount"`
-
-	RarityRank  int64 `json:"rarity_rank"`
-	RarityValue int64 `json:"rarity_value"`
-	SftValue    int64 `json:"sft_value"`
-	LinerValue  int64 `json:"liner_value"`
 }
 
 type ItemTrait struct {

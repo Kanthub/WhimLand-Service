@@ -11,7 +11,6 @@ import (
 	"github.com/ProjectsTask/EasySwapBase/logger/xzap"
 	"github.com/ProjectsTask/EasySwapBase/xhttp"
 
-	"github.com/ProjectsTask/EasySwapBackend/src/api/middleware"
 	"github.com/ProjectsTask/EasySwapBackend/src/service/svc"
 	"github.com/ProjectsTask/EasySwapBackend/src/service/v1"
 	"github.com/ProjectsTask/EasySwapBackend/src/types/v1"
@@ -252,50 +251,6 @@ func HistorySalesHandler(svcCtx *svc.ServerCtx) gin.HandlerFunc {
 	}
 }
 
-func ItemListingHandler(svcCtx *svc.ServerCtx) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		address, err := middleware.GetAuthUserAddress(c, svcCtx.KvStore)
-		if err != nil {
-			xhttp.Error(c, err)
-			return
-		}
-
-		collectionAddr := c.Params.ByName("address")
-		if collectionAddr == "" {
-			xhttp.Error(c, errcode.ErrInvalidParams)
-			return
-		}
-
-		tokenID := c.Params.ByName("token_id")
-		if tokenID == "" {
-			xhttp.Error(c, errcode.ErrInvalidParams)
-			return
-		}
-
-		chainID, err := strconv.ParseInt(c.Query("chain_id"), 10, 64)
-		if err != nil {
-			xhttp.Error(c, errcode.ErrInvalidParams)
-			return
-		}
-
-		chain, ok := chainIDToChain[int(chainID)]
-		if !ok {
-			xhttp.Error(c, errcode.ErrInvalidParams)
-			return
-		}
-
-		result, err := service.GetItemListingInfo(c.Request.Context(), svcCtx, chain, collectionAddr, tokenID, address)
-		if err != nil {
-			xhttp.Error(c, errcode.NewCustomErr("get item listing info error"))
-			return
-		}
-
-		xhttp.OkJson(c, struct {
-			Result interface{} `json:"result"`
-		}{Result: result})
-	}
-}
-
 func ItemTraitsHandler(svcCtx *svc.ServerCtx) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		collectionAddr := c.Params.ByName("address")
@@ -467,6 +422,10 @@ func CollectionDetailHandler(svcCtx *svc.ServerCtx) gin.HandlerFunc {
 			return
 		}
 		res, err := service.GetCollectionDetail(c.Request.Context(), svcCtx, chain, collectionAddr)
+		if err != nil {
+			xhttp.Error(c, errcode.ErrUnexpected)
+			return
+		}
 
 		xhttp.OkJson(c, res)
 	}

@@ -36,7 +36,7 @@ type KvConf struct {
 }
 
 type Redis struct {
-	MasterName string `toml:"master_name" mapstructure:"api_key" json:"master_name"`
+	MasterName string `toml:"master_name" mapstructure:"master_name" json:"master_name"`
 	Host       string `toml:"host" json:"host"`
 	Type       string `toml:"type" json:"type"`
 	Pass       string `toml:"pass" json:"pass"`

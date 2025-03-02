@@ -20,7 +20,7 @@ func GetRefreshSingleItemMetadataKey(project, chain string) string {
 	return fmt.Sprintf(CacheRefreshSingleItemMetadataKey, strings.ToLower(project), strings.ToLower(chain))
 }
 
-const CacheRefreshPreventReentrancyKeyPrefix = "cache:orderbookdex:item:refresh:prevent:reentrancy:%d:%s:%s"
+const CacheRefreshPreventReentrancyKeyPrefix = "cache:es:item:refresh:prevent:reentrancy:%d:%s:%s"
 const PreventReentrancyPeriod = 10 //second
 
 func AddSingleItemToRefreshMetadataQueue(kvStore *xkv.Store, project, chainName string, chainID int64, collectionAddr, tokenID string) error {

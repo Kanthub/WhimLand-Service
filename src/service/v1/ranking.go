@@ -21,18 +21,29 @@ const MinuteSeconds = 60
 const HourSeconds = 60 * 60
 const DaySeconds = 3600 * 24
 
+// GetTopRanking 获取指定链上的NFT集合排名信息
+// @param ctx context.Context 上下文
+// @param svcCtx *svc.ServerCtx 服务上下文
+// @param chain string 链名称
+// @param period string 时间范围(15m/1h/6h/1d/7d/30d)
+// @param limit int64 返回结果数量限制
+// @return []*types.CollectionRankingInfo 返回集合排名信息列表
+// @return error 错误信息
 func GetTopRanking(ctx context.Context, svcCtx *svc.ServerCtx, chain string, period string, limit int64) ([]*types.CollectionRankingInfo, error) {
-	tradeInfos, err := svcCtx.Dao.QueryCollectionTradeInfo(svcCtx.C.ProjectCfg.Name, chain, period)
+	// 获取集合交易信息
+	tradeInfos, err := svcCtx.Dao.GetCollectionRankingByActivity(chain, period)
 	if err != nil {
 		xzap.WithContext(ctx).Error("failed on get collection trade info", zap.Error(err))
 		//return nil, errcode.NewCustomErr("cache error")
 	}
 
+	// 构建交易信息map
 	collectionTradeMap := make(map[string]dao.CollectionTrade)
 	for _, tradeInfo := range tradeInfos {
-		collectionTradeMap[strings.ToLower(tradeInfo.ContractAddress)] = tradeInfo
+		collectionTradeMap[strings.ToLower(tradeInfo.ContractAddress)] = *tradeInfo
 	}
 
+	// 时间范围映射表
 	periodTime := map[string]int64{
 		"15m": MinuteSeconds * 15,
 		"1h":  HourSeconds,
@@ -41,6 +52,7 @@ func GetTopRanking(ctx context.Context, svcCtx *svc.ServerCtx, chain string, per
 		"7d":  DaySeconds * 7,
 		"30d": DaySeconds * 30,
 	}
+	// 获取地板价变化信息
 	collectionFloorChange, err := svcCtx.Dao.QueryCollectionFloorChange(chain, periodTime[period])
 	if err != nil {
 		xzap.WithContext(ctx).Error("failed on get collection floor change", zap.Error(err))
@@ -49,6 +61,7 @@ func GetTopRanking(ctx context.Context, svcCtx *svc.ServerCtx, chain string, per
 	var wg sync.WaitGroup
 	var queryErr error
 
+	// 并发获取集合销售价格信息
 	collectionSells := make(map[string]multi.Collection)
 	wg.Add(1)
 	go func() {
@@ -64,7 +77,7 @@ func GetTopRanking(ctx context.Context, svcCtx *svc.ServerCtx, chain string, per
 		}
 	}()
 
-	// get collection info
+	// 并发获取所有集合基本信息
 	var allCollections []multi.Collection
 	wg.Add(1)
 	go func() {
@@ -83,6 +96,7 @@ func GetTopRanking(ctx context.Context, svcCtx *svc.ServerCtx, chain string, per
 		return nil, queryErr
 	}
 
+	// 构建返回结果
 	var respInfos []*types.CollectionRankingInfo
 	for _, collection := range allCollections {
 		var priceChange float64
@@ -90,17 +104,20 @@ func GetTopRanking(ctx context.Context, svcCtx *svc.ServerCtx, chain string, per
 		var sellPrice decimal.Decimal
 		var sales int64
 
-		tradeInfo, ok := collectionTradeMap[strings.ToLower(collection.Address)]
+		// 获取交易相关信息
+		tradeInfo, ok := collectionTradeMap[strings.ToLower(collection.Address)] // 统一小写
 		if ok {
 			priceChange = collectionFloorChange[strings.ToLower(collection.Address)]
 			volume = tradeInfo.Volume
 			sales = tradeInfo.ItemCount
 		}
+		// 获取销售价格信息
 		sellInfo, ok := collectionSells[strings.ToLower(collection.Address)]
 		if ok {
 			sellPrice = sellInfo.SalePrice
 		}
 
+		// 获取上架数量
 		var listAmount int
 		listed, err := svcCtx.Dao.QueryCollectionsListed(ctx, chain, []string{collection.Address})
 		if err != nil {
@@ -108,10 +125,12 @@ func GetTopRanking(ctx context.Context, svcCtx *svc.ServerCtx, chain string, per
 		} else {
 			listAmount = listed[0].Count
 		}
+
+		// 构建单个集合的排名信息
 		respInfos = append(respInfos, &types.CollectionRankingInfo{
 			Name:        collection.Name,
 			Address:     collection.Address,
-			ImageUri:    collection.ImageUri, // svcCtx.ImageMgr.GetFileUrl(collection.ImageUri),
+			ImageUri:    collection.ImageUri,
 			FloorPrice:  collection.FloorPrice.String(),
 			FloorChange: strconv.FormatFloat(priceChange, 'f', 4, 32),
 			SellPrice:   sellPrice.String(),
@@ -124,6 +143,7 @@ func GetTopRanking(ctx context.Context, svcCtx *svc.ServerCtx, chain string, per
 		})
 	}
 
+	// 限制返回数量
 	if limit < int64(len(respInfos)) {
 		respInfos = respInfos[:limit]
 	}

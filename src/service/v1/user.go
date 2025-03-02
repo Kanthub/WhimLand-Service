@@ -31,6 +31,7 @@ func getUserLoginTokenCacheKey(address string) string {
 }
 
 func UserLogin(ctx context.Context, svcCtx *svc.ServerCtx, req types.LoginReq) (*types.UserLoginInfo, error) {
+	// 返回结果
 	res := types.UserLoginInfo{}
 
 	//todo: add verify signature
@@ -39,21 +40,25 @@ func UserLogin(ctx context.Context, svcCtx *svc.ServerCtx, req types.LoginReq) (
 	//	return nil, errors.New("invalid signature")
 	//}
 
+	// 从缓存中获取登录消息UUID
 	cachedUUID, err := svcCtx.KvStore.Get(getUserLoginMsgCacheKey(req.Address))
 	if cachedUUID == "" || err != nil {
 		return nil, errcode.ErrTokenExpire
 	}
 
+	// 分割消息获取UUID
 	splits := strings.Split(req.Message, "Nonce:")
 	if len(splits) != 2 {
 		return nil, errcode.ErrTokenExpire
 	}
 
+	// 获取登录UUID并验证
 	loginUUID := strings.Trim(splits[1], "\n")
 	if loginUUID != cachedUUID {
 		return nil, errcode.ErrTokenExpire
 	}
 
+	// 查询用户信息
 	var user base.User
 	db := svcCtx.DB.WithContext(ctx).Table(base.UserTableName()).
 		Select("id,address,is_allowed").
@@ -63,6 +68,7 @@ func UserLogin(ctx context.Context, svcCtx *svc.ServerCtx, req types.LoginReq) (
 		return nil, errors.Wrap(db.Error, "failed on get user info")
 	}
 
+	// 如果用户不存在则创建新用户
 	if user.Id == 0 {
 		now := time.Now().UnixMilli()
 		user := &base.User{
@@ -78,16 +84,19 @@ func UserLogin(ctx context.Context, svcCtx *svc.ServerCtx, req types.LoginReq) (
 		}
 	}
 
+	// 生成用户token
 	tokenKey := getUserLoginTokenCacheKey(req.Address)
 	userToken, err := AesEncryptOFB([]byte(tokenKey), []byte(middleware.CR_LOGIN_SALT))
 	if err != nil {
 		return nil, errors.Wrap(err, "failed on get user token")
 	}
 
+	// 缓存用户token
 	if err := CacheUserToken(svcCtx, tokenKey, uuid.NewString()); err != nil {
 		return nil, err
 	}
 
+	// 设置返回结果
 	res.Token = hex.EncodeToString(userToken)
 	res.IsAllowed = user.IsAllowed
 

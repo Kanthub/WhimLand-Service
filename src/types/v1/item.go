@@ -37,12 +37,9 @@ type ItemDetailInfo struct {
 	ImageURI           string          `json:"image_uri"`
 	VideoType          string          `json:"video_type"`
 	VideoURI           string          `json:"video_uri"`
-	RarityRank         int64           `json:"rarity_rank"`
-	RarityValue        float64         `json:"rarity_value"`
 	LastSellPrice      decimal.Decimal `json:"last_sell_price"`
 	FloorPrice         decimal.Decimal `json:"floor_price"`
 	OwnerAddress       string          `json:"owner_address"`
-	IsOpenseaBanned    bool            `json:"is_opensea_banned"`
 	MarketplaceID      int             `json:"marketplace_id"`
 
 	ListOrderID    string          `json:"list_order_id"`
