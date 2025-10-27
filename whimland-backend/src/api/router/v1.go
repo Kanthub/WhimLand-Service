@@ -54,4 +54,9 @@ func loadV1(r *gin.Engine, svcCtx *svc.ServerCtx) {
 	{
 		orders.GET("", v1.OrderInfosHandler(svcCtx)) // 批量查询出价信息
 	}
+
+	ipfs := apiV1.Group("/ipfs")
+	{
+		ipfs.POST("/upload", v1.UploadToIPFS)
+	}
 }

@@ -266,7 +266,7 @@ func GetMultiChainUserItems(ctx context.Context, svcCtx *svc.ServerCtx, chainID 
 					Price:             item.ListPrice,
 					OrderStatus:       multi.OrderStatusActive,
 				},
-				ChainName: chainIDToChainName[item.ChainId],
+				ChainName: chainIDToChainName[int(item.ChainId)],
 			})
 		}
 	}
@@ -528,7 +528,7 @@ func GetMultiChainUserListings(ctx context.Context, svcCtx *svc.ServerCtx, chain
 					Price:             item.ListPrice,
 					OrderStatus:       item.OrderStatus,
 				},
-				ChainName: chainIDToChainName[item.ChainId],
+				ChainName: chainIDToChainName[int(item.ChainId)],
 			})
 		}
 	}
