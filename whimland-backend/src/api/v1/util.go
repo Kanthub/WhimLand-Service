@@ -10,4 +10,5 @@ var chainIDToChain = chainIDMap{
 	1:        "eth",
 	10:       "optimism",
 	11155111: "sepolia",
+	90102:    "roothash",
 }

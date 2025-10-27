@@ -3,7 +3,6 @@ package middleware
 import (
 	"bytes"
 	"io"
-	"io/ioutil"
 	"time"
 
 	"github.com/ProjectsTask/WhimLandBase/logger/xzap"
@@ -44,8 +43,8 @@ func RLog() gin.HandlerFunc {
 		// 读取并保存请求体
 		var buf bytes.Buffer
 		tee := io.TeeReader(c.Request.Body, &buf)
-		requestBody, _ := ioutil.ReadAll(tee)
-		c.Request.Body = ioutil.NopCloser(&buf)
+		requestBody, _ := io.ReadAll(tee)
+		c.Request.Body = io.NopCloser(&buf)
 		bodyLogWriter := &BodyLogWriter{body: bytes.NewBufferString(""), ResponseWriter: c.Writer}
 		c.Writer = bodyLogWriter
 
@@ -65,7 +64,7 @@ func RLog() gin.HandlerFunc {
 			}
 		} else {
 			// 计算处理时间
-			latency := float64(time.Now().Sub(start).Nanoseconds() / 1000000.0)
+			latency := float64(time.Since(start).Nanoseconds() / 1000000.0)
 			// 记录请求和响应的详细信息
 			fields := []zapcore.Field{
 				zap.Int("status", c.Writer.Status()),

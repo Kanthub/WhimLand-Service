@@ -107,7 +107,7 @@ func (om *OrderManager) loadOrdersToQueue() error {
 		id = orders[len(orders)-1].ID
 	}
 
-	if totalOrders == nil || len(totalOrders) == 0 {
+	if len(totalOrders) == 0 {
 		return nil
 	}
 
@@ -134,6 +134,7 @@ func (om *OrderManager) loadOrdersToQueue() error {
 			end = len(expiredOrderIDs)
 		}
 
+		// 数据库中更改订单状态
 		if err := om.DB.WithContext(om.Ctx).Table(gdb.GetMultiProjectOrderTableName(om.project, om.chain)).
 			Where("id in (?)", expiredOrderIDs[i:end]).Update("order_status", multi.OrderStatusExpired).Error; err != nil {
 			return errors.Wrap(err, "failed on update expired orders status")
@@ -184,9 +185,9 @@ func (om *OrderManager) addToOrderExpiryCheckQueue(delaySeconds int64, chainSuff
 
 	// 创建订单对象
 	orderActivity := &Order{
-		orderID:        orderId,
-		CollectionAddr: collectionAddr,
-		ChainSuffix:    chainSuffix,
+		orderID:        orderId,        // 订单id
+		CollectionAddr: collectionAddr, // 集合地址
+		ChainSuffix:    chainSuffix,    // chain
 		CycleCount:     cycle,
 		WheelPosition:  index,
 	}
@@ -219,12 +220,12 @@ func (om *OrderManager) GetWheelTaskQuantity(index int64) int64 {
 
 // updateOrderState : handler function by sql transaction
 func (om *OrderManager) updateOrderState(orderId string, collectionAddr string) error {
-	// update orders status to expired
+	// update orders status to expired (database)
 	if err := om.updateOrdersStatus(orderId, multi.OrderStatusExpired); err != nil {
 		return errors.Wrap(err, "failed on update activities status")
 	}
 
-	// update floor price
+	// update floor price (kv)
 	if err := om.addUpdateFloorPriceEvent(&TradeEvent{
 		EventType:      Expired,
 		OrderId:        orderId,
@@ -237,7 +238,7 @@ func (om *OrderManager) updateOrderState(orderId string, collectionAddr string) 
 }
 
 func (om *OrderManager) updateOrdersStatus(orderID string, orderStatus int) error {
-	if err := om.DB.WithContext(om.Ctx).Table(fmt.Sprintf("%s", gdb.GetMultiProjectOrderTableName(om.project, om.chain))).
+	if err := om.DB.WithContext(om.Ctx).Table(gdb.GetMultiProjectOrderTableName(om.project, om.chain)).
 		Where("order_id = ?", orderID).Update("order_status", orderStatus).Error; err != nil {
 		return errors.Wrap(err, "failed on update expired orders status")
 	}

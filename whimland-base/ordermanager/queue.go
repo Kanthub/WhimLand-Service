@@ -18,7 +18,7 @@ type PriorityQueue []*Entry
 
 func (pq PriorityQueue) Len() int { return len(pq) }
 
-func (pq PriorityQueue) Less(i, j int) bool {
+func (pq PriorityQueue) Less(i, j int) bool { // 按照价格排序
 	return pq[i].priority.LessThan(pq[j].priority)
 }
 
@@ -45,13 +45,13 @@ func (pqm *PriorityQueueMap) Len() int {
 
 func (pqm *PriorityQueueMap) Add(orderID string, price decimal.Decimal, maker, tokenID string) {
 	if len(pqm.pq) > pqm.maxLen {
-		delete(pqm.orders, pqm.pq[len(pqm.pq)-1].orderID)
+		delete(pqm.orders, pqm.pq[len(pqm.pq)-1].orderID) // 删掉价格最高的订单
 		pqm.pq = pqm.pq[0 : len(pqm.pq)-1]
 	}
 
 	entry := &Entry{orderID: orderID, priority: price, maker: strings.ToLower(maker), tokenID: strings.ToLower(tokenID)}
 	pqm.pq = append(pqm.pq, entry)
-	sort.Sort(pqm.pq)
+	sort.Sort(pqm.pq) // 按照订单价格排序
 	pqm.orders[orderID] = entry
 }
 

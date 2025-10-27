@@ -49,7 +49,7 @@ func (d *Dao) GetTradeInfoByCollection(chain, collectionAddr, period string) (*C
 		return nil, errors.Errorf("invalid period: %s", period)
 	}
 	// 计算查询的时间范围
-	startTime := time.Now().Add(-time.Duration(epoch) * time.Minute)
+	startTime := time.Now().Add(-time.Duration(epoch*5) * time.Minute)
 	endTime := time.Now()
 
 	// 统计当前时间段内的交易数量和总交易额

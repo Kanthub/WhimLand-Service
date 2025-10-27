@@ -62,7 +62,7 @@ func (om *OrderManager) floorPriceProcess() {
 		xzap.WithContext(om.Ctx).Error("failed on flush remaining trade events", zap.Error(err))
 	}
 
-	// 从数据库加载订单并更新地板价
+	// 从数据库加载订单，给每个集合初始化--地板价和订单优先队列
 	if err := om.loadCollectionTradeInfo(); err != nil {
 		xzap.WithContext(om.Ctx).Error("[Order Manage] load orders to queue", zap.Error(err))
 		return
@@ -304,10 +304,25 @@ func (om *OrderManager) loadCollectionTradeInfo() error {
 }
 
 func (om *OrderManager) updateFloorPrice(collectionAddr string, price decimal.Decimal) error {
+	// 更新collection表的地板价信息
 	if err := om.DB.WithContext(om.Ctx).Table(gdb.GetMultiProjectCollectionTableName(om.project, om.chain)).
 		Where("address=?", collectionAddr).Update("floor_price", price).Error; err != nil {
 		return errors.Wrap(err, "failed on update collection floor price")
 	}
+
+	// // 要在floor price 表加入一条数据
+	// floorPriceRecord := multi.CollectionFloorPrice{
+	// 	CollectionAddress: collectionAddr,
+	// 	Price:             price,
+	// 	EventTime:         time.Now().Unix(),
+	// 	CreateTime:        time.Now().UnixMilli(),
+	// 	UpdateTime:        time.Now().UnixMilli(),
+	// }
+	// if err := om.DB.WithContext(om.Ctx).Table(gdb.GetMultiProjectCollectionFloorPriceTableName(om.project, om.chain)).
+	// 	Create(&floorPriceRecord).Error; err != nil {
+	// 	return errors.Wrap(err, "failed on create record of collection floor price table")
+	// }
+
 	return nil
 }
 
@@ -449,7 +464,7 @@ func (om *OrderManager) getUserValidOrders(address, tokenID, maker string) ([]*V
 // addUpdateFloorPriceEvent 函数用于添加更新地板价的事件
 // 主要功能:
 // 1. 验证事件的合法性:
-//   - 对于Transfer/ImportCollection/UpdateCollection事件,必须有OrderId
+//   - 对于非 Transfer/ImportCollection/UpdateCollection事件,必须有OrderId
 //   - 对于Listing事件,价格不能为0
 //
 // 2. 将事件序列化并添加到Redis队列中
@@ -459,7 +474,7 @@ func (om *OrderManager) getUserValidOrders(address, tokenID, maker string) ([]*V
 // - error: 错误信息
 func (om *OrderManager) addUpdateFloorPriceEvent(event *TradeEvent) error {
 	// 验证事件合法性
-	// 如果是Transfer/ImportCollection/UpdateCollection事件,必须有OrderId
+	// 如果是非Transfer/ImportCollection/UpdateCollection事件,必须有OrderId
 	if event.EventType != Transfer && event.EventType != ImportCollection && event.EventType != UpdateCollection && event.OrderId == "" {
 		return errors.New("invalid update collection floor price. event order id is null")
 	}
@@ -475,7 +490,7 @@ func (om *OrderManager) addUpdateFloorPriceEvent(event *TradeEvent) error {
 	}
 
 	// 获取Redis队列key
-	key := genTradeEventsCacheKey(om.chain)
+	key := genTradeEventsCacheKey(om.chain) // 事件缓存 Redis 队列 key
 	// 将事件添加到Redis队列
 	if _, err := om.Xkv.Rpush(key, string(rawEvent)); err != nil {
 		return errors.Wrap(err, "failed on push trade event to queue")

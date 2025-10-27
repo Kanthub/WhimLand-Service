@@ -165,7 +165,7 @@ func (s *Service) SyncOrderBookEventLoop() {
 			for _, log := range logs { // 遍历日志，根据不同的topic处理不同的事件
 				ethLog := log.(ethereumTypes.Log)
 				switch ethLog.Topics[0].String() {
-				case LogMakeTopic:
+				case s.parsedAbi.Events["LogMake"].ID.String():
 					err := s.handleMakeEvent(ethLog, tx)
 					if err != nil {
 						return err
@@ -307,9 +307,10 @@ func (s *Service) handleMakeEvent(log ethereumTypes.Log, tx *gorm.DB) error {
 		return err
 	}
 
-	if err := s.orderManager.AddToOrderManagerQueue(&multi.Order{ // 将订单信息存入订单管理队列
+	if err := s.orderManager.AddToOrderManagerQueue(&multi.Order{ // 将订单信息推送到订单管理队列
 		ExpireTime:        newOrder.ExpireTime,
 		OrderID:           newOrder.OrderID,
+		OrderType:         newOrder.OrderType,
 		CollectionAddress: newOrder.CollectionAddress,
 		TokenId:           newOrder.TokenId,
 		Price:             newOrder.Price,
@@ -320,6 +321,7 @@ func (s *Service) handleMakeEvent(log ethereumTypes.Log, tx *gorm.DB) error {
 			zap.String("order_id", newOrder.OrderID))
 		return err
 	}
+
 	return nil
 }
 
@@ -622,7 +624,6 @@ func (s *Service) UpKeepingCollectionFloorChangeLoop() {
 					continue
 				}
 			}
-		default:
 		}
 	}
 }

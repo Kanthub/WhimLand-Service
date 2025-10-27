@@ -36,9 +36,11 @@ func main() {
 	}
 	// Initialize router
 	r := router.NewRouter(serverCtx)
+
 	app, err := app.NewPlatform(c, r, serverCtx)
 	if err != nil {
 		panic(err)
 	}
+
 	app.Start()
 }
