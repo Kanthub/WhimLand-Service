@@ -6,6 +6,8 @@ import (
 
 	"github.com/pkg/errors"
 	"gorm.io/driver/mysql"
+
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 	"gorm.io/gorm/schema"
@@ -19,6 +21,7 @@ const (
 
 // Config 数据库相关配置
 type Config struct {
+	Driver             string `toml:"driver" mapstructure:"driver" json:"driver"`                                              // 数据库驱动，枚举（mysql、postgres）
 	User               string `toml:"user" json:"user"`                                                                        // 用户
 	Password           string `toml:"password" json:"password"`                                                                // 密码
 	Host               string `toml:"host" json:"host"`                                                                        // 地址
@@ -72,8 +75,8 @@ func (c *Config) GetMySQLConfig() mysql.Config {
 // GetGormConfig 获取GORM相关配置
 func (c *Config) GetGormConfig() *gorm.Config {
 	gc := &gorm.Config{
-		QueryFields: true, // 根据字段名称查询
-		PrepareStmt: true, // 缓存预编译语句
+		QueryFields: true,  // 根据字段名称查询
+		PrepareStmt: false, // 缓存预编译语句
 		NamingStrategy: schema.NamingStrategy{
 			SingularTable: true, // 数据表名单数
 		},
@@ -102,12 +105,42 @@ func (c *Config) GetGormConfig() *gorm.Config {
 }
 
 // NewDB 新建gorm.DB对象
+// NewDB 新建 gorm.DB 对象（支持 MySQL 和 PostgreSQL）
 func NewDB(c *Config) (*gorm.DB, error) {
 	if c == nil {
 		return nil, errors.New("gdb: illegal gdb configure")
 	}
 
-	db, err := gorm.Open(mysql.New(c.GetMySQLConfig()), c.GetGormConfig())
+	var (
+		db  *gorm.DB
+		err error
+	)
+
+	switch c.Driver {
+	case "postgres":
+		// 生成 PostgreSQL DSN
+		// 如果你的 Config 结构体里没有 Dsn 字段，可以像这样动态拼接：
+		var dsn string
+		dsn = "host=" + c.Host +
+			" user=" + c.User +
+			" password=" + c.Password +
+			" dbname=" + c.Database +
+			" port=" + fmt.Sprintf("%d", c.Port) +
+			" sslmode=disable TimeZone=Asia/Shanghai"
+
+		db, err = gorm.Open(postgres.New(postgres.Config{
+			DSN:                  dsn,
+			PreferSimpleProtocol: true,
+		}), c.GetGormConfig())
+
+	case "mysql", "":
+		// 默认兼容老项目
+		db, err = gorm.Open(mysql.New(c.GetMySQLConfig()), c.GetGormConfig())
+
+	default:
+		return nil, errors.Errorf("gdb: unsupported driver type %q", c.Driver)
+	}
+
 	if err != nil {
 		return nil, errors.WithMessage(err, "gdb: open database connection err")
 	}

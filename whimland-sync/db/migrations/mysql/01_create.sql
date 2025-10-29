@@ -27,7 +27,7 @@ create table ob_collection_sepolia
     id                 bigint auto_increment comment '主键'
         primary key,
     symbol             varchar(128)         not null comment '项目标识',
-    chain_id           bigint    default 1 not null comment '链类型(1:以太坊)',
+    chain_id           bigint    default 1  not null comment '链类型(1:以太坊)',
     auth               tinyint    default 0 not null comment '认证(0:默认未认证1:认证通过2:认证不通过)',
     token_standard     bigint               not null comment '合约实现标准',
     name               varchar(128)         not null comment '项目名称',
@@ -110,62 +110,88 @@ create table ob_global_collection_sepolia
 )
     collate = utf8mb4_general_ci;
 
-create table ob_item_sepolia
-(
-    id                 bigint auto_increment comment '主键'
-        primary key,
-    chain_id           bigint      default 1                     not null comment '链类型',
-    token_id           varchar(128)                               not null comment 'token_id',
-    name               varchar(128)                               not null comment 'nft名称',
-    owner              varchar(42)                                null comment '拥有者',
-    collection_address varchar(42)                                null comment '合约地址',
-    creator            varchar(42)                                not null comment '创建者',
-    supply             bigint                                     not null comment 'item最多可以有多少份',
-    list_price         decimal(30)                                null comment '上架价格',
-    list_time          bigint                                     null comment '上架时间',
-    sale_price         decimal(30)                                null comment '销售价格',
-    views              bigint                                     null comment '浏览量',
-    is_opensea_banned  tinyint(1)   default 0                     null comment '是否被opensea标记禁止交易',
-    create_time        bigint                                     null comment '创建时间',
-    update_time        bigint                                     null comment '更新时间',
-    constraint index_collection_token
-        unique (collection_address, token_id)
-)
-    collate = utf8mb4_general_ci;
+-- create table ob_item_sepolia
+-- (
+--     id                 bigint auto_increment comment '主键'
+--         primary key,
+--     chain_id           bigint      default 1                     not null comment '链类型',
+--     token_id           varchar(128)                               not null comment 'token_id',
+--     name               varchar(128)                               not null comment 'nft名称',
+--     owner              varchar(42)                                null comment '拥有者',
+--     collection_address varchar(42)                                null comment '合约地址',
+--     creator            varchar(42)                                not null comment '创建者',
+--     supply             bigint                                     not null comment 'item最多可以有多少份',
+--     list_price         decimal(30)                                null comment '上架价格',
+--     list_time          bigint                                     null comment '上架时间',
+--     sale_price         decimal(30)                                null comment '销售价格',
+--     views              bigint                                     null comment '浏览量',
+--     is_opensea_banned  tinyint(1)   default 0                     null comment '是否被opensea标记禁止交易',
+--     create_time        bigint                                     null comment '创建时间',
+--     update_time        bigint                                     null comment '更新时间',
+--     constraint index_collection_token
+--         unique (collection_address, token_id)
+-- )
+--     collate = utf8mb4_general_ci;
 
-create index index_collection_item_name
-    on ob_item_sepolia (collection_address, token_id, name);
+-- create index index_collection_item_name
+--     on ob_item_sepolia (collection_address, token_id, name);
 
-create index index_collection_owner
-    on ob_item_sepolia (collection_address, owner);
+-- create index index_collection_owner
+--     on ob_item_sepolia (collection_address, owner);
 
-create index index_collection_token_owner
-    on ob_item_sepolia (collection_address, token_id, owner);
+-- create index index_collection_token_owner
+--     on ob_item_sepolia (collection_address, token_id, owner);
 
-create index index_owner
-    on ob_item_sepolia (owner);
+-- create index index_owner
+--     on ob_item_sepolia (owner);
 
-create table ob_item_external_sepolia
-(
-    id                  bigint auto_increment comment '主键'
-        primary key,
-    collection_address  varchar(42)             not null,
-    is_uploaded_oss     tinyint(1)  default 0   null comment '是否已上传oss(0:未上传,1:已上传)',
-    upload_status       tinyint     default 0   not null comment '标记上传oss状态',
-    meta_data_uri       varchar(512)            null comment '元数据地址',
-    image_uri           varchar(512)            null,
-    oss_uri             text                    null comment '图片地址',
-    token_id            varchar(128)            null,
-    is_video_uploaded   tinyint(1)  default 0   null comment 'video是否已上传oss(0:未上传,1:已上传)',
-    video_upload_status tinyint     default 0   not null comment '标记video上传oss状态',
-    video_type          varchar(64) default '0' not null comment '标记video 类型',
-    video_uri           varchar(512)            null comment 'video 原始uri',
-    video_oss_uri       varchar(512)            null comment 'video oss uri',
-    create_time         bigint                  null,
-    update_time         bigint                  null,
-    constraint index_collection_token
-        unique (collection_address, token_id)
-)
+CREATE TABLE ob_item_sepolia (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY COMMENT '主键',
+
+    -- ===== 基础字段 =====
+    chain_id BIGINT DEFAULT 1 NOT NULL COMMENT '链类型',
+    collection_address VARCHAR(42) NOT NULL COMMENT '合约地址',
+    token_id VARCHAR(128) NOT NULL COMMENT 'NFT tokenId',
+    name VARCHAR(255) NOT NULL COMMENT 'NFT 名称',
+    description TEXT COMMENT 'NFT 描述',
+    image_url TEXT COMMENT 'NFT 图像 URL',
+    owner VARCHAR(42) COMMENT '当前持有人',
+    creator VARCHAR(42) NOT NULL COMMENT '创建者',
+    supply BIGINT DEFAULT 1 NOT NULL COMMENT '可存在的最大份数',
+
+    -- ===== 上架/交易信息 =====
+    list_price DECIMAL(30, 10) COMMENT '上架价格',
+    list_time BIGINT COMMENT '上架时间（时间戳）',
+    sale_price DECIMAL(30, 10) COMMENT '销售价格',
+    views BIGINT DEFAULT 0 COMMENT '浏览量',
+    is_opensea_banned BOOLEAN DEFAULT FALSE COMMENT '是否被 opensea 禁止交易',
+
+    -- ===== 可编程 NFT 扩展字段 =====
+    is_master BOOLEAN DEFAULT FALSE COMMENT '是否 Master NFT',
+    print_number INT DEFAULT 0 COMMENT 'Print Edition 编号',
+    from_master BIGINT COMMENT '来源 Master ID',
+    usage_limit INT DEFAULT 0 COMMENT '初始可用次数',
+    remaining_uses INT DEFAULT 0 COMMENT '剩余可用次数',
+    transfer_locked BOOLEAN DEFAULT FALSE COMMENT '是否锁定转移',
+    royalty_receiver VARCHAR(42) COMMENT '版税收款人',
+    royalty_bps INT DEFAULT 0 COMMENT '版税比例 (bps)',
+    tx_hash VARCHAR(66) COMMENT '铸造交易哈希',
+    block_number BIGINT COMMENT '区块高度',
+
+    -- ===== 时间字段 =====
+    create_time TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP COMMENT '更新时间',
+
+    -- ===== 约束与索引 =====
+    CONSTRAINT uniq_collection_token UNIQUE (collection_address, token_id)
+);
+
+-- === 索引建议 ===
+CREATE INDEX idx_owner ON ob_item_sepolia (owner);
+CREATE INDEX idx_creator ON ob_item_sepolia (creator);
+CREATE INDEX idx_txhash ON ob_item_sepolia (tx_hash);
+CREATE INDEX idx_block ON ob_item_sepolia (block_number);
+
     collate = utf8mb4_general_ci;
 
 create table ob_item_trait_sepolia
@@ -248,3 +274,44 @@ create table ob_indexed_status
     update_time        bigint            null
 )
     collate = utf8mb4_general_ci;
+
+
+CREATE TABLE ob_auction_sepolia (
+    id                 BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID，本地自增',
+    chain_id           BIGINT           NOT NULL DEFAULT 1 COMMENT '链ID，例如1=ETH主网',
+    auction_id         BIGINT           NOT NULL COMMENT '链上拍卖编号',
+    seller             VARCHAR(42)      NOT NULL COMMENT '卖家地址',
+    nft_collection     VARCHAR(42)      NOT NULL COMMENT 'NFT合约地址',
+    token_id           VARCHAR(128)     NOT NULL COMMENT 'NFT TokenID',
+    currency           VARCHAR(42)      NOT NULL COMMENT '竞价货币地址，address(0)代表ETH',
+    min_bid            DECIMAL(40, 0)   NOT NULL COMMENT '起拍价',
+    highest_bid        DECIMAL(40, 0)   DEFAULT 0 COMMENT '当前最高出价',
+    highest_bidder     VARCHAR(42)      DEFAULT NULL COMMENT '最高出价者地址',
+    end_time           BIGINT           NOT NULL COMMENT '拍卖结束时间戳（秒）',
+    settled            TINYINT(1)       NOT NULL DEFAULT 0 COMMENT '是否已结算：0=未结算,1=已结算',
+    block_number       BIGINT           DEFAULT NULL COMMENT '事件所在区块号',
+    create_time        BIGINT           NOT NULL COMMENT '事件创建时间戳（链上或本地）',
+    update_time        BIGINT           DEFAULT NULL COMMENT '更新时间戳',
+    INDEX idx_seller (seller),
+    INDEX idx_collection (nft_collection),
+    INDEX idx_token (token_id),
+    INDEX idx_endtime (end_time),
+    UNIQUE KEY uk_chain_auction (chain_id, auction_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='NFT拍卖表';
+
+
+CREATE TABLE ob_nft_usage_record_sepolia (
+    id                  BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    chain_id            BIGINT          NOT NULL DEFAULT 1 COMMENT '链ID，例如1=ETH主网',
+    collection_address  VARCHAR(42)     NOT NULL COMMENT 'NFT合约地址',
+    token_id            VARCHAR(128)    NOT NULL COMMENT 'NFT的tokenId',
+    usage_limit         BIGINT          DEFAULT NULL COMMENT 'NFT使用总次数上限',
+    remaining_uses      BIGINT          DEFAULT NULL COMMENT '核销后的剩余可用次数',
+    event_time          BIGINT          NOT NULL COMMENT '事件发生时间(链上block.timestamp)',
+    block_number        BIGINT          DEFAULT NULL COMMENT '事件所在区块号',
+    create_time         BIGINT          DEFAULT NULL COMMENT '落库时间戳（本地）',
+    INDEX idx_collection (collection_address),
+    INDEX idx_token (token_id),
+    INDEX idx_eventtime (event_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='NFT核销记录表';
+

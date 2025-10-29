@@ -30,6 +30,9 @@ type ContractCfg struct {
 	WethAddress       string `toml:"weth_address" mapstructure:"weth_address" json:"weth_address"`
 	DexAddress        string `toml:"dex_address" mapstructure:"dex_address" json:"dex_address"`
 	CollectionAddress string `toml:"collection_address" mapstructure:"collection_address" json:"collection_address"`
+
+	NFTManagerAddress string `toml:"nftmanager_address" mapstructure:"nftmanager_address" json:"nftmanager_address"`
+	AuctionAddress    string `toml:"auction_address" mapstructure:"auction_address" json:"auction_address"`
 	StartingHeight    uint64 `toml:"starting_height" mapstructure:"starting_height" json:"starting_height"`
 }
 

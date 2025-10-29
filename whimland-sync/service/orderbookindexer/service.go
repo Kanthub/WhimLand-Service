@@ -113,9 +113,9 @@ func (s *Service) SyncOrderBookEventLoop() {
 		xzap.WithContext(s.ctx).Error("failed on get listing index status",
 			zap.Error(err))
 		xzap.WithContext(s.ctx).Info("index start with the startingHeight in cfg")
-		lastSyncBlock = s.cfg.ContractCfg.StartingHeight // 数据库中没有记录，从配置高度开始索引
+		lastSyncBlock = uint64(indexedStatus.LastIndexedBlock) // 数据库中没有记录，从配置高度开始索引
 	} else {
-		lastSyncBlock = uint64(indexedStatus.LastIndexedBlock)
+		lastSyncBlock = s.cfg.ContractCfg.StartingHeight
 	}
 
 	for {
