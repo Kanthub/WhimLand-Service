@@ -177,8 +177,8 @@ CREATE TABLE IF NOT EXISTS ob_item_sepolia (
     block_number BIGINT,
 
     -- 时间
-    create_time TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    update_time TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    create_time BIGINT  NOT NULL,
+    update_time BIGINT  NOT NULL,
 
     CONSTRAINT uniq_collection_token UNIQUE (collection_address, token_id)
 );

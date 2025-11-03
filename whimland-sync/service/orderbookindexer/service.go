@@ -33,7 +33,7 @@ import (
 const (
 	EventIndexType   = 6
 	SleepInterval    = 10 // in seconds
-	SyncBlockPeriod  = 10
+	SyncBlockPeriod  = 5
 	LogMakeTopic     = "0xfc37f2ff950f95913eb7182357ba3c14df60ef354bc7d6ab1ba2815f249fffe6"
 	LogCancelTopic   = "0x0ac8bb53fac566d7afc05d8b4df11d7690a7b27bdc40b54e4060f9b21fb849bd"
 	LogMatchTopic    = "0xf629aecab94607bc43ce4aebd564bf6e61c7327226a797b002de724b9944b20e"
@@ -113,10 +113,12 @@ func (s *Service) SyncOrderBookEventLoop() {
 		xzap.WithContext(s.ctx).Error("failed on get listing index status",
 			zap.Error(err))
 		xzap.WithContext(s.ctx).Info("index start with the startingHeight in cfg")
-		lastSyncBlock = uint64(indexedStatus.LastIndexedBlock) // 数据库中没有记录，从配置高度开始索引
-	} else {
 		lastSyncBlock = s.cfg.ContractCfg.StartingHeight
+	} else {
+		lastSyncBlock = uint64(indexedStatus.LastIndexedBlock) // 数据库中没有记录，从配置高度开始索引
 	}
+
+	xzap.WithContext(s.ctx).Info("lastSyncBlock", zap.Uint64("block_number", lastSyncBlock))
 
 	for {
 		select {
@@ -156,6 +158,20 @@ func (s *Service) SyncOrderBookEventLoop() {
 		if err != nil {
 			xzap.WithContext(s.ctx).Error("failed on get log", zap.Error(err))
 			time.Sleep(SleepInterval * time.Second)
+			continue
+		}
+		if len(logs) == 0 {
+			lastSyncBlock = endBlock + 1
+			xzap.WithContext(s.ctx).Info(fmt.Sprintf("no orderbook event found from block %d to %d", startBlock, endBlock))
+			// 更新最后同步的区块高度
+			if err := s.db.WithContext(s.ctx).Table(base.IndexedStatusTableName()).
+				Where("chain_id = ? and index_type = ?", s.chainId, EventIndexType).
+				Update("last_indexed_block", lastSyncBlock).Error; err != nil {
+				xzap.WithContext(s.ctx).Error("failed on update orderbook event sync block number",
+					zap.Error(err))
+				time.Sleep(SleepInterval * time.Second)
+				continue
+			}
 			continue
 		}
 

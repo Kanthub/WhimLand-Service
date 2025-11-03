@@ -64,7 +64,9 @@ var DaemonCmd = &cobra.Command{
 			}
 
 			if cfg.Monitor.PprofEnable { // 开启pprof，用于性能监控
-				http.ListenAndServe(fmt.Sprintf("0.0.0.0:%d", cfg.Monitor.PprofPort), nil)
+				srv := &http.Server{Addr: fmt.Sprintf("0.0.0.0:%d", cfg.Monitor.PprofPort)}
+				go srv.ListenAndServe()
+				go func() { <-ctx.Done(); _ = srv.Shutdown(context.Background()) }()
 			}
 		}()
 
@@ -77,13 +79,18 @@ var DaemonCmd = &cobra.Command{
 			switch sig {
 			case syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM:
 				cancel()
+				xzap.WithContext(ctx).Info(">>>> service start exited <<<<")
 				xzap.WithContext(ctx).Info("Exit by signal", zap.String("signal", sig.String()))
 			}
 		case err := <-onSyncExit:
 			cancel()
+			xzap.WithContext(ctx).Info(">>>> service start exited <<<<")
 			xzap.WithContext(ctx).Error("Exit by error", zap.Error(err))
 		}
 		wg.Wait()
+		xzap.WithContext(ctx).Info(">>>> main wait finished <<<<")
+		xzap.WithContext(ctx).Info("All workers stopped, exiting now.")
+		os.Exit(0)
 	},
 }
 

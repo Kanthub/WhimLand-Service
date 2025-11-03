@@ -15,6 +15,7 @@ import (
 	"github.com/zeromicro/go-zero/core/stores/redis"
 	"gorm.io/gorm"
 
+	"github.com/ProjectsTask/WhimLandSync/service/nftindexer"
 	"github.com/ProjectsTask/WhimLandSync/service/orderbookindexer"
 
 	"github.com/ProjectsTask/WhimLandSync/model"
@@ -31,6 +32,7 @@ type Service struct {
 	collectionFilter *collectionfilter.Filter
 	orderbookIndexer *orderbookindexer.Service
 	orderManager     *ordermanager.OrderManager
+	nftIndexer       *nftindexer.Service
 }
 
 func New(ctx context.Context, cfg *config.Config) (*Service, error) {
@@ -53,10 +55,11 @@ func New(ctx context.Context, cfg *config.Config) (*Service, error) {
 	collectionFilter := collectionfilter.New(ctx, db, cfg.ChainCfg.Name, cfg.ProjectCfg.Name)
 	orderManager := ordermanager.New(ctx, db, kvStore, cfg.ChainCfg.Name, cfg.ProjectCfg.Name)
 	var orderbookSyncer *orderbookindexer.Service
+	var nftSyncer *nftindexer.Service
 	var chainClient chainclient.ChainClient
 	fmt.Println("chainClient url:" + cfg.AnkrCfg.HttpsUrl + cfg.AnkrCfg.ApiKey)
 
-	chainClient, err = chainclient.New(int(cfg.ChainCfg.ID), cfg.AnkrCfg.HttpsUrl+cfg.AnkrCfg.ApiKey)
+	chainClient, err = chainclient.New(int(cfg.ChainCfg.ID), cfg.AnkrCfg.HttpsUrl)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed on create evm client")
 	}
@@ -64,6 +67,7 @@ func New(ctx context.Context, cfg *config.Config) (*Service, error) {
 	switch cfg.ChainCfg.ID {
 	case chain.EthChainID, chain.OptimismChainID, chain.SepoliaChainID, chain.RootHashChainID:
 		orderbookSyncer = orderbookindexer.New(ctx, cfg, db, kvStore, chainClient, cfg.ChainCfg.ID, cfg.ChainCfg.Name, orderManager)
+		nftSyncer = nftindexer.New(ctx, cfg, db, kvStore, chainClient, cfg.ChainCfg.ID, cfg.ChainCfg.Name, orderManager)
 	}
 	// if err != nil {
 	// 	return nil, errors.Wrap(err, "failed on create trade info server")
@@ -76,6 +80,7 @@ func New(ctx context.Context, cfg *config.Config) (*Service, error) {
 		collectionFilter: collectionFilter,
 		orderbookIndexer: orderbookSyncer,
 		orderManager:     orderManager,
+		nftIndexer:       nftSyncer,
 		wg:               &sync.WaitGroup{},
 	}
 	return &manager, nil
@@ -87,7 +92,8 @@ func (s *Service) Start() error {
 		return errors.Wrap(err, "failed on preload collection to filter")
 	}
 
-	s.orderbookIndexer.Start()
-	s.orderManager.Start()
+	// s.orderbookIndexer.Start()
+	s.nftIndexer.Start()
+	// s.orderManager.Start()
 	return nil
 }

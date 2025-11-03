@@ -28,7 +28,7 @@ import (
 const (
 	EventIndexType   = 6
 	SleepInterval    = 10 // in seconds
-	SyncBlockPeriod  = 10
+	SyncBlockPeriod  = 5
 	LogMakeTopic     = "0xfc37f2ff950f95913eb7182357ba3c14df60ef354bc7d6ab1ba2815f249fffe6"
 	LogCancelTopic   = "0x0ac8bb53fac566d7afc05d8b4df11d7690a7b27bdc40b54e4060f9b21fb849bd"
 	LogMatchTopic    = "0xf629aecab94607bc43ce4aebd564bf6e61c7327226a797b002de724b9944b20e"
@@ -105,15 +105,16 @@ func (s *Service) Start() {
 func (s *Service) SyncOrderBookEventLoop() {
 	var indexedStatus base.IndexedStatus
 	var lastSyncBlock uint64
+
 	if err := s.db.WithContext(s.ctx).Table(base.IndexedStatusTableName()).
 		Where("chain_id = ? and index_type = ?", s.chainId, EventIndexType).
 		First(&indexedStatus).Error; err != nil {
 		xzap.WithContext(s.ctx).Error("failed on get listing index status",
 			zap.Error(err))
 		xzap.WithContext(s.ctx).Info("index start with the startingHeight in cfg")
-		lastSyncBlock = uint64(indexedStatus.LastIndexedBlock) // 数据库中没有记录，就从配置高度开始索引
-	} else {
 		lastSyncBlock = s.cfg.ContractCfg.StartingHeight
+	} else {
+		lastSyncBlock = uint64(indexedStatus.LastIndexedBlock) // 数据库中没有记录，从配置高度开始索引
 	}
 
 	for {
@@ -154,6 +155,20 @@ func (s *Service) SyncOrderBookEventLoop() {
 		if err != nil {
 			xzap.WithContext(s.ctx).Error("failed on get log", zap.Error(err))
 			time.Sleep(SleepInterval * time.Second)
+			continue
+		}
+		if len(logs) == 0 {
+			lastSyncBlock = endBlock + 1
+			xzap.WithContext(s.ctx).Info(fmt.Sprintf("no orderbook event found from block %d to %d", startBlock, endBlock))
+			// 更新最后同步的区块高度
+			if err := s.db.WithContext(s.ctx).Table(base.IndexedStatusTableName()).
+				Where("chain_id = ? and index_type = ?", s.chainId, EventIndexType).
+				Update("last_indexed_block", lastSyncBlock).Error; err != nil {
+				xzap.WithContext(s.ctx).Error("failed on update orderbook event sync block number",
+					zap.Error(err))
+				time.Sleep(SleepInterval * time.Second)
+				continue
+			}
 			continue
 		}
 
@@ -218,16 +233,27 @@ func (s *Service) SyncOrderBookEventLoop() {
 // 处理NFT创建事件
 func (s *Service) handleMintedNFTEvent(log ethereumTypes.Log, tx *gorm.DB) error {
 	var mintedNFTEvent struct {
-		TokenID     *big.Int
-		MasterID    *big.Int
+		TokenId     *big.Int
+		MasterId    *big.Int
 		PrintNumber *big.Int
 		UsageLimit  *big.Int
 	}
+	// 打印 ABI 里注册的所有事件名
+	// for name := range s.parsedNFTAbi.Events {
+	// 	xzap.WithContext(s.ctx).Info("ABI registered event", zap.String("event", name))
+	// }
+
+	// 打印当前日志原始内容（重点是 data）
+	// xzap.WithContext(s.ctx).Info("Raw MintedNFT log data",
+	// 	zap.String("txHash", log.TxHash.Hex()),
+	// 	zap.Uint64("blockNumber", log.BlockNumber),
+	// 	zap.String("data", fmt.Sprintf("0x%x", log.Data)),
+	// 	zap.Int("topics_len", len(log.Topics)))
 
 	// Unpack data
 	err := s.parsedNFTAbi.UnpackIntoInterface(&mintedNFTEvent, "MintedNFT", log.Data) // 通过ABI解析日志数据
 	if err != nil {
-		xzap.WithContext(s.ctx).Error("Error unpacking LogMake event:", zap.Error(err))
+		xzap.WithContext(s.ctx).Error("Error unpacking MintedNFT event:", zap.Error(err))
 		return err
 	}
 	// Extract indexed fields from topics
@@ -243,14 +269,14 @@ func (s *Service) handleMintedNFTEvent(log ethereumTypes.Log, tx *gorm.DB) error
 	newItem := multi.Item{
 		ChainId:           s.cfg.ChainCfg.ID,                                        // 当前链ID
 		CollectionAddress: strings.ToLower(log.Address.Hex()),                       // 事件来源合约地址
-		TokenId:           mintedNFTEvent.TokenID.String(),                          // tokenId
-		Name:              fmt.Sprintf("NFT #%s", mintedNFTEvent.TokenID),           // 名称可自定义
+		TokenId:           mintedNFTEvent.TokenId.String(),                          // tokenId
+		Name:              fmt.Sprintf("NFT #%s", mintedNFTEvent.TokenId),           // 名称可自定义
 		Owner:             to.Hex(),                                                 // 当前持有人
 		Creator:           to.Hex(),                                                 // 初始创建者
 		Supply:            1,                                                        // 默认1份，可根据业务调整
-		IsMaster:          mintedNFTEvent.MasterID.Cmp(mintedNFTEvent.TokenID) == 0, // 如果 MasterID=0，则说明是 Master NFT
+		IsMaster:          mintedNFTEvent.MasterId.Cmp(mintedNFTEvent.TokenId) == 0, // 如果 MasterID=0，则说明是 Master NFT
 		PrintNumber:       int(mintedNFTEvent.PrintNumber.Int64()),                  // Print Edition 编号
-		FromMaster:        mintedNFTEvent.MasterID.Int64(),                          // 来源 Master ID
+		FromMaster:        mintedNFTEvent.MasterId.Int64(),                          // 来源 Master ID
 		UsageLimit:        int(mintedNFTEvent.UsageLimit.Int64()),                   // 初始可用次数
 		RemainingUses:     int(mintedNFTEvent.UsageLimit.Int64()),                   // 剩余可用次数
 		TransferLocked:    false,                                                    // 默认可转移
